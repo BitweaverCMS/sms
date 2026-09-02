@@ -11,7 +11,8 @@ $gBitSystem->registerPackage( $registerHash );
 if( $gBitSystem->isPackageActive( 'sms' ) ) {
 	spl_autoload_register( function( $pClass ) {
 		if( strncmp( $pClass, 'libphonenumber\\', 15 ) === 0 ) {
-			$file = BIT_ROOT_PATH.'config/externals/libphonenumber/'.str_replace( '\\', '/', substr( $pClass, 15 ) ).'.php';
+			// giggsey libphonenumber-for-php(-lite) uses PSR-4 under src/
+			$file = BIT_ROOT_PATH.'config/externals/libphonenumber/src/'.str_replace( '\\', '/', substr( $pClass, 15 ) ).'.php';
 			if( file_exists( $file ) ) {
 				require_once( $file );
 			}
