@@ -1,7 +1,7 @@
 <?php
 require_once( '../../kernel/includes/setup_inc.php' );
 $gBitSystem->verifyPackage( 'sms' );
-$gBitSystem->verifyPermission( 'p_bitcommerce_admin' );
+$gBitSystem->verifyPermission( 'p_sms_admin' );
 
 require_once( SMS_PKG_CLASS_PATH.'SmsBroker.php' );
 

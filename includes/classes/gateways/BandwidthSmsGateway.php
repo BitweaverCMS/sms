@@ -46,6 +46,7 @@ class BandwidthSmsGateway implements SmsGatewayInterface {
 	private string $mApiToken;
 	private string $mApiSecret;
 	private ?string $mLastError = NULL;
+	private ?string $mLastMessageId = NULL;
 
 	public function __construct() {
 		global $gBitSystem;
@@ -58,6 +59,7 @@ class BandwidthSmsGateway implements SmsGatewayInterface {
 
 	public function send( string $pToE164, string $pBody ): bool {
 		$this->mLastError = NULL;
+		$this->mLastMessageId = NULL;
 
 		if( empty( $this->mAccountId ) || empty( $this->mApplicationId ) || empty( $this->mApiToken ) || empty( $this->mApiSecret ) || empty( $this->mFromNumber ) ) {
 			$this->mLastError = 'Bandwidth gateway is not fully configured (missing account ID, application ID, credentials, or from number).';
@@ -98,11 +100,16 @@ class BandwidthSmsGateway implements SmsGatewayInterface {
 			return FALSE;
 		}
 
+		$this->mLastMessageId = (string)$decoded['id'];
 		return TRUE;
 	}
 
 	public function getLastError(): ?string {
 		return $this->mLastError;
+	}
+
+	public function getLastMessageId(): ?string {
+		return $this->mLastMessageId;
 	}
 }
 ?>

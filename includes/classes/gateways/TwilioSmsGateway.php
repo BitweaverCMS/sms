@@ -33,6 +33,7 @@ class TwilioSmsGateway implements SmsGatewayInterface {
 	private string $mAccountSid;
 	private string $mAuthToken;
 	private ?string $mLastError = NULL;
+	private ?string $mLastMessageId = NULL;
 
 	public function __construct() {
 		global $gBitSystem;
@@ -43,6 +44,7 @@ class TwilioSmsGateway implements SmsGatewayInterface {
 
 	public function send( string $pToE164, string $pBody ): bool {
 		$this->mLastError = NULL;
+		$this->mLastMessageId = NULL;
 		if( empty( $this->mAccountSid ) || empty( $this->mAuthToken ) || empty( $this->mFromNumber ) ) {
 			$this->mLastError = 'Twilio gateway is not fully configured (missing SID, auth token, or from number).';
 			return FALSE;
@@ -74,11 +76,20 @@ class TwilioSmsGateway implements SmsGatewayInterface {
 			$this->mLastError = 'Twilio error '.$decoded['code'].': '.( $decoded['message'] ?? 'unknown' );
 			return FALSE;
 		}
-		return !empty( $decoded['sid'] );
+		if( empty( $decoded['sid'] ) ) {
+			$this->mLastError = 'Twilio returned no message SID.';
+			return FALSE;
+		}
+		$this->mLastMessageId = $decoded['sid'];
+		return TRUE;
 	}
 
 	public function getLastError(): ?string {
 		return $this->mLastError;
+	}
+
+	public function getLastMessageId(): ?string {
+		return $this->mLastMessageId;
 	}
 }
 ?>

@@ -31,6 +31,7 @@ class TelnyxSmsGateway implements SmsGatewayInterface {
 	private string $mFromNumber;
 	private string $mApiKey;
 	private ?string $mLastError = NULL;
+	private ?string $mLastMessageId = NULL;
 
 	public function __construct() {
 		global $gBitSystem;
@@ -40,6 +41,7 @@ class TelnyxSmsGateway implements SmsGatewayInterface {
 
 	public function send( string $pToE164, string $pBody ): bool {
 		$this->mLastError = NULL;
+		$this->mLastMessageId = NULL;
 
 		if( empty( $this->mApiKey ) || empty( $this->mFromNumber ) ) {
 			$this->mLastError = 'Telnyx gateway is not fully configured (missing API key or from number).';
@@ -77,11 +79,20 @@ class TelnyxSmsGateway implements SmsGatewayInterface {
 			return FALSE;
 		}
 
-		return !empty( $decoded['data']['id'] );
+		if( empty( $decoded['data']['id'] ) ) {
+			$this->mLastError = 'Telnyx returned no message id.';
+			return FALSE;
+		}
+		$this->mLastMessageId = (string)$decoded['data']['id'];
+		return TRUE;
 	}
 
 	public function getLastError(): ?string {
 		return $this->mLastError;
+	}
+
+	public function getLastMessageId(): ?string {
+		return $this->mLastMessageId;
 	}
 }
 ?>

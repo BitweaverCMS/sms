@@ -1,5 +1,6 @@
 <?php
 require_once( SMS_PKG_CLASS_PATH.'SmsGatewayInterface.php' );
+require_once( SMS_PKG_CLASS_PATH.'SmsConsent.php' );
 
 class SmsBroker {
 	// Built lazily by buildRegistry(). Built-in entries: name => class string.
@@ -105,6 +106,27 @@ class SmsBroker {
 				'type'    => 'select',
 				'options' => array( '' => 'No — suppress and log only', '1' => 'Yes — send to real numbers' ),
 			),
+			'sms_brand_name' => array(
+				'label' => 'Brand Name (starts every text, e.g. "Brand: ...")',
+				'type'  => 'text',
+			),
+			'sms_opt_in_enabled' => array(
+				'label'   => 'Offer Text Message Opt-In To Customers',
+				'type'    => 'select',
+				'options' => array( '' => 'No', '1' => 'Yes' ),
+			),
+			'sms_terms_url' => array(
+				'label' => 'Terms Page URL (linked from the opt-in)',
+				'type'  => 'text',
+			),
+			'sms_privacy_url' => array(
+				'label' => 'Privacy Policy URL (linked from the opt-in)',
+				'type'  => 'text',
+			),
+			'sms_help_text' => array(
+				'label' => 'HELP Reply Text',
+				'type'  => 'text',
+			),
 		);
 	}
 
@@ -189,80 +211,166 @@ class SmsBroker {
 		return NULL;
 	}
 
-	// Sends an SMS for an order status update via the specified (or default) gateway.
-	// When the site is not live, sending is suppressed unless sms_send_when_not_live is set.
-	// $pGatewayName — null uses the configured default gateway.
-	// $pPhoneOverride — raw phone string entered by the admin; when set it overrides order phone
-	//   resolution. The order's country ISO is still used for E.164 formatting.
-	public static function notify( $pOrder, string $pMessage, ?string $pGatewayName = NULL, ?string $pPhoneOverride = NULL ): bool {
+	// The one send path. Every outbound text goes through here so the consent gate,
+	// the brand prefix, not-live suppression and the message log cannot be skipped.
+	//
+	// $pOptions:
+	//   purpose     — SmsConsent::PURPOSE_*; the recipient must have opted in to it (default order_updates)
+	//   user_id     — recipient's user, for the log
+	//   orders_id   — related order, for the log
+	//   gateway     — gateway name; NULL uses sms_default_gateway
+	//   admin_test  — TRUE only from the admin Test Send form: skips the master switch,
+	//                 consent and not-live suppression; still logged
+	//
+	// Returns [ 'success' => bool, 'status' => log status, 'error' => ?string, 'e164' => ?string ].
+	// 'suppressed' (site not live) reports success so callers treat it like a send.
+	public static function send( string $pRawPhone, string $pIso2, string $pBody, array $pOptions = array() ): array {
 		global $gBitSystem;
 
-		if( !$gBitSystem->getConfig( 'sms_enabled' ) ) {
-			return FALSE;
-		}
+		$purpose   = BitBase::getParameter( $pOptions, 'purpose', SmsConsent::PURPOSE_ORDER_UPDATES );
+		$adminTest = !empty( $pOptions['admin_test'] );
+		$gatewayName = BitBase::getParameter( $pOptions, 'gateway' );
+		$logHash = array(
+			'purpose'   => $adminTest ? 'admin_test' : $purpose,
+			'user_id'   => BitBase::getParameter( $pOptions, 'user_id' ),
+			'orders_id' => BitBase::getParameter( $pOptions, 'orders_id' ),
+		);
 
-		if( !$gBitSystem->isLive() && !$gBitSystem->getConfig( 'sms_send_when_not_live' ) ) {
-			error_log( 'SMS [suppressed — site not live] Order #'.$pOrder->mOrdersId.': '.$pMessage );
-			return TRUE;
+		if( !$adminTest && !$gBitSystem->getConfig( 'sms_enabled' ) ) {
+			// Master switch off: nothing is attempted and nothing is logged.
+			return self::sendResult( FALSE, 'disabled', 'SMS is disabled in the SMS settings.' );
 		}
-
-		if( $pPhoneOverride !== NULL ) {
-			// Admin entered a specific number — use order's country for region hint
-			$iso2 = !empty( $pOrder->billing['countries_iso_code_2'] ) ? strtoupper( $pOrder->billing['countries_iso_code_2'] )
-			      : ( !empty( $pOrder->delivery ) && !empty( $pOrder->delivery['countries_iso_code_2'] ) ? strtoupper( $pOrder->delivery['countries_iso_code_2'] ) : 'US' );
-			$e164 = self::formatE164( $pPhoneOverride, $iso2 );
-			if( !$e164 ) {
-				$pOrder->mErrors['sms'] = 'Phone "'.$pPhoneOverride.'" could not be validated for region '.$iso2.'.';
-				return FALSE;
-			}
-		} else {
-			$phoneInfo = self::resolvePhone( $pOrder );
-			if( !$phoneInfo ) {
-				$pOrder->mErrors['sms'] = 'No phone number on billing or delivery address.';
-				return FALSE;
-			}
-			$e164 = self::formatE164( $phoneInfo['number'], $phoneInfo['iso2'] );
-			if( !$e164 ) {
-				$pOrder->mErrors['sms'] = 'Phone "'.$phoneInfo['number'].'" could not be validated for region '.$phoneInfo['iso2'].'.';
-				return FALSE;
-			}
-		}
-
-		$gateway = self::getInstance( $pGatewayName );
-		if( !$gateway ) {
-			$pOrder->mErrors['sms'] = 'SMS gateway "'.( $pGatewayName ?? 'default' ).'" not found in registry.';
-			return FALSE;
-		}
-
-		$result = $gateway->send( $e164, $pMessage );
-		if( !$result ) {
-			$pOrder->mErrors['sms'] = $gateway->getLastError();
-		}
-		return $result;
-	}
-
-	// Admin test helper — sends to an arbitrary number, bypasses order resolution.
-	// $pGatewayName = null uses the default gateway.
-	public static function sendTest( string $pRawPhone, string $pIso2, string $pMessage, ?string $pGatewayName = NULL ): array {
-		$result = array( 'success' => FALSE, 'error' => NULL );
 
 		$e164 = self::formatE164( $pRawPhone, $pIso2 );
 		if( !$e164 ) {
-			$result['error'] = 'Phone "'.$pRawPhone.'" is not valid for region '.$pIso2.'.';
-			return $result;
+			self::logAttempt( $logHash + array( 'status' => 'invalid_phone', 'error_text' => 'Not a valid number for region '.strtoupper( $pIso2 ) ) );
+			return self::sendResult( FALSE, 'invalid_phone', 'Phone "'.$pRawPhone.'" could not be validated for region '.strtoupper( $pIso2 ).'.' );
+		}
+		$logHash['phone_e164'] = $e164;
+
+		if( !$adminTest && !SmsConsent::hasConsent( $e164, $purpose ) ) {
+			self::logAttempt( $logHash + array( 'status' => 'no_consent' ) );
+			return self::sendResult( FALSE, 'no_consent', $e164.' has not opted in to text messages ('.$purpose.').', $e164 );
 		}
 
-		$gateway = self::getInstance( $pGatewayName );
+		$body = self::brandBody( $pBody );
+
+		if( !$adminTest && !$gBitSystem->isLive() && !$gBitSystem->getConfig( 'sms_send_when_not_live' ) ) {
+			self::logAttempt( $logHash + array( 'status' => 'suppressed' ) );
+			error_log( 'SMS [suppressed - site not live] to '.$e164.( $logHash['orders_id'] ? ' order #'.$logHash['orders_id'] : '' ) );
+			return self::sendResult( TRUE, 'suppressed', NULL, $e164 );
+		}
+
+		$gateway = self::getInstance( $gatewayName );
 		if( !$gateway ) {
-			$result['error'] = 'Gateway "'.( $pGatewayName ?? 'default' ).'" not found.';
-			return $result;
+			$gatewayLabel = $gatewayName ?? $gBitSystem->getConfig( 'sms_default_gateway', 'default' );
+			self::logAttempt( $logHash + array( 'status' => 'no_gateway', 'gateway' => $gatewayLabel ) );
+			return self::sendResult( FALSE, 'no_gateway', 'SMS gateway "'.$gatewayLabel.'" not found.', $e164 );
+		}
+		$logHash['gateway'] = $gateway::getGatewayName();
+
+		if( $gateway->send( $e164, $body ) ) {
+			self::logAttempt( $logHash + array( 'status' => 'sent', 'provider_message_id' => $gateway->getLastMessageId() ) );
+			return self::sendResult( TRUE, 'sent', NULL, $e164 );
+		}
+		$error = $gateway->getLastError();
+		self::logAttempt( $logHash + array( 'status' => 'failed', 'error_text' => $error ) );
+		return self::sendResult( FALSE, 'failed', $error, $e164 );
+	}
+
+	// Sends an order text to the order's billing (then delivery) phone, or to an admin-entered
+	// number. The recipient must have opted in to order updates. Errors go in $pOrder->mErrors['sms'].
+	// $pPhoneOverride — raw phone entered by an admin; the order's country is the region hint.
+	public static function notify( $pOrder, string $pMessage, ?string $pGatewayName = NULL, ?string $pPhoneOverride = NULL ): bool {
+		if( $pPhoneOverride !== NULL ) {
+			$phoneInfo = array( 'number' => $pPhoneOverride, 'iso2' => self::getOrderIso2( $pOrder ) );
+		} elseif( !( $phoneInfo = self::resolvePhone( $pOrder ) ) ) {
+			$pOrder->mErrors['sms'] = 'No phone number on billing or delivery address.';
+			return FALSE;
 		}
 
-		$result['success'] = $gateway->send( $e164, $pMessage );
+		$result = self::send( $phoneInfo['number'], $phoneInfo['iso2'], $pMessage, array(
+			'purpose'   => SmsConsent::PURPOSE_ORDER_UPDATES,
+			'orders_id' => $pOrder->mOrdersId ?? NULL,
+			'user_id'   => $pOrder->customer['user_id'] ?? NULL,
+			'gateway'   => $pGatewayName,
+		) );
 		if( !$result['success'] ) {
-			$result['error'] = $gateway->getLastError();
+			$pOrder->mErrors['sms'] = $result['error'];
 		}
-		return $result;
+		return $result['success'];
+	}
+
+	// Admin Test Send — any number, no consent check, never suppressed. Logged as admin_test.
+	public static function sendTest( string $pRawPhone, string $pIso2, string $pMessage, ?string $pGatewayName = NULL ): array {
+		$result = self::send( $pRawPhone, $pIso2, $pMessage, array( 'admin_test' => TRUE, 'gateway' => $pGatewayName ) );
+		return array( 'success' => $result['success'], 'error' => $result['error'] );
+	}
+
+	// Prefixes the configured brand ("Brand: ...") unless the body already starts with it.
+	// Carriers expect every text to name the sender.
+	public static function brandBody( string $pBody ): string {
+		global $gBitSystem;
+		$body  = trim( $pBody );
+		$brand = trim( (string)$gBitSystem->getConfig( 'sms_brand_name', '' ) );
+		if( $brand !== '' && stripos( $body, $brand ) !== 0 ) {
+			$body = $brand.': '.$body;
+		}
+		return $body;
+	}
+
+	// Recent send attempts, newest first. $pFilter keys: phone_e164, orders_id, max_records (default 100).
+	public static function getMessageLog( array $pFilter = array() ): array {
+		global $gBitDb;
+		$where = array();
+		$bindVars = array();
+		foreach( array( 'phone_e164', 'orders_id' ) as $col ) {
+			if( !empty( $pFilter[$col] ) ) {
+				$where[] = "`$col` = ?";
+				$bindVars[] = $pFilter[$col];
+			}
+		}
+		$sql = "SELECT * FROM `".BIT_DB_PREFIX."sms_message_log`".( $where ? ' WHERE '.implode( ' AND ', $where ) : '' )." ORDER BY `created_at` DESC, `message_id` DESC";
+		$rs = $gBitDb->query( $sql, $bindVars, (int)BitBase::getParameter( $pFilter, 'max_records', 100 ) );
+		$ret = array();
+		while( $rs && ( $row = $rs->fetchRow() ) ) {
+			$ret[] = $row;
+		}
+		return $ret;
+	}
+
+	private static function getOrderIso2( $pOrder ): string {
+		if( !empty( $pOrder->billing['countries_iso_code_2'] ) ) {
+			return strtoupper( $pOrder->billing['countries_iso_code_2'] );
+		}
+		if( !empty( $pOrder->delivery ) && !empty( $pOrder->delivery['countries_iso_code_2'] ) ) {
+			return strtoupper( $pOrder->delivery['countries_iso_code_2'] );
+		}
+		return 'US';
+	}
+
+	private static function sendResult( bool $pSuccess, string $pStatus, ?string $pError, ?string $pE164 = NULL ): array {
+		return array( 'success' => $pSuccess, 'status' => $pStatus, 'error' => $pError, 'e164' => $pE164 );
+	}
+
+	private static function logAttempt( array $pHash ): void {
+		global $gBitDb;
+		$gBitDb->query(
+			"INSERT INTO `".BIT_DB_PREFIX."sms_message_log`
+				( `message_id`, `phone_e164`, `purpose`, `user_id`, `orders_id`, `gateway`, `provider_message_id`, `status`, `error_text`, `created_at` )
+			VALUES ( ?, ?, ?, ?, ?, ?, ?, ?, ?, ".$gBitDb->NOW()." )",
+			array(
+				(int)$gBitDb->GenID( 'sms_message_id_seq' ),
+				$pHash['phone_e164'] ?? NULL,
+				$pHash['purpose'] ?? NULL,
+				is_numeric( $pHash['user_id'] ?? NULL ) ? (int)$pHash['user_id'] : NULL,
+				is_numeric( $pHash['orders_id'] ?? NULL ) ? (int)$pHash['orders_id'] : NULL,
+				$pHash['gateway'] ?? NULL,
+				isset( $pHash['provider_message_id'] ) ? substr( $pHash['provider_message_id'], 0, 128 ) : NULL,
+				$pHash['status'],
+				isset( $pHash['error_text'] ) ? substr( $pHash['error_text'], 0, 255 ) : NULL,
+			)
+		);
 	}
 }
 ?>

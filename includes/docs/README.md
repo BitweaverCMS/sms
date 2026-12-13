@@ -9,7 +9,9 @@ SMS provides a gateway-neutral broker for sending operational text messages.
 
 ## Responsibility
 
-Owns gateway discovery, configuration, normalization, and provider adapters.
+Owns gateway discovery, configuration, normalization, provider adapters,
+recipient consent records, and the send log. No text reaches a gateway
+without an active opt-in for that number and purpose.
 
 ## Dependencies
 

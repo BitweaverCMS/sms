@@ -36,6 +36,7 @@ class PlivoSmsGateway implements SmsGatewayInterface {
 	private string $mAuthId;
 	private string $mAuthToken;
 	private ?string $mLastError = NULL;
+	private ?string $mLastMessageId = NULL;
 
 	public function __construct() {
 		global $gBitSystem;
@@ -46,6 +47,7 @@ class PlivoSmsGateway implements SmsGatewayInterface {
 
 	public function send( string $pToE164, string $pBody ): bool {
 		$this->mLastError = NULL;
+		$this->mLastMessageId = NULL;
 
 		if( empty( $this->mAuthId ) || empty( $this->mAuthToken ) || empty( $this->mFromNumber ) ) {
 			$this->mLastError = 'Plivo gateway is not fully configured (missing Auth ID, Auth Token, or from number).';
@@ -83,11 +85,20 @@ class PlivoSmsGateway implements SmsGatewayInterface {
 			return FALSE;
 		}
 
-		return !empty( $decoded['message_uuid'] );
+		if( empty( $decoded['message_uuid'] ) ) {
+			$this->mLastError = 'Plivo returned no message UUID.';
+			return FALSE;
+		}
+		$this->mLastMessageId = is_array( $decoded['message_uuid'] ) ? (string)reset( $decoded['message_uuid'] ) : (string)$decoded['message_uuid'];
+		return TRUE;
 	}
 
 	public function getLastError(): ?string {
 		return $this->mLastError;
+	}
+
+	public function getLastMessageId(): ?string {
+		return $this->mLastMessageId;
 	}
 }
 ?>

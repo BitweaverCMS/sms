@@ -32,6 +32,7 @@ class AnveoSmsGateway implements SmsGatewayInterface {
 	private string $mApiKey;
 	private string $mFromNumber;
 	private ?string $mLastError = NULL;
+	private ?string $mLastMessageId = NULL;
 
 	public function __construct() {
 		global $gBitSystem;
@@ -42,6 +43,7 @@ class AnveoSmsGateway implements SmsGatewayInterface {
 	public function send( string $pToE164, string $pBody ): bool {
 		global $gBitSystem;
 		$this->mLastError = NULL;
+		$this->mLastMessageId = NULL;
 
 		if( empty( $this->mApiKey ) || empty( $this->mFromNumber ) ) {
 			$this->mLastError = 'Anveo gateway is not configured (missing USERKEY or from number).';
@@ -87,11 +89,16 @@ class AnveoSmsGateway implements SmsGatewayInterface {
 			return FALSE;
 		}
 
+		$this->mLastMessageId = !empty( $parsed['smsid'] ) ? $parsed['smsid'] : NULL;
 		return TRUE;
 	}
 
 	public function getLastError(): ?string {
 		return $this->mLastError;
+	}
+
+	public function getLastMessageId(): ?string {
+		return $this->mLastMessageId;
 	}
 }
 ?>

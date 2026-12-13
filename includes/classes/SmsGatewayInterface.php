@@ -13,5 +13,8 @@ interface SmsGatewayInterface {
 
 	public function send( string $pToE164, string $pBody ): bool;
 	public function getLastError(): ?string;
+
+	// Provider id of the last accepted message (for the message log), NULL when none.
+	public function getLastMessageId(): ?string;
 }
 ?>
