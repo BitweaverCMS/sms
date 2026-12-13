@@ -2,6 +2,12 @@
 require_once( SMS_PKG_CLASS_PATH.'SmsGatewayInterface.php' );
 
 class TwilioSmsGateway implements SmsGatewayInterface {
+	const GATEWAY_NAME = 'twilio';
+
+	public static function getGatewayName(): string {
+		return self::GATEWAY_NAME;
+	}
+
 	public static function getGatewayLabel(): string {
 		return 'Twilio';
 	}

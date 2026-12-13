@@ -8,12 +8,13 @@
 {/if}
 
 {form}
+<h4>{tr}General Settings{/tr}</h4>
 <table class="table table-striped">
 	<thead>
 		<tr><th width="35%">{tr}Setting{/tr}</th><th>{tr}Value{/tr}</th></tr>
 	</thead>
 	<tbody>
-	{foreach from=$configKeys key=key item=meta}
+	{foreach from=$brokerKeys key=key item=meta}
 		<tr>
 			<td><label for="{$key}">{$meta.label}</label></td>
 			<td>
@@ -23,8 +24,6 @@
 					<option value="{$val}"{if $currentConfig[$key] == $val} selected{/if}>{$label}</option>
 				{/foreach}
 				</select>
-			{elseif $meta.type == 'password'}
-				<input type="password" name="{$key}" id="{$key}" class="form-control" value="{$currentConfig[$key]|escape}" autocomplete="new-password"/>
 			{else}
 				<input type="text" name="{$key}" id="{$key}" class="form-control" value="{$currentConfig[$key]|escape}"/>
 			{/if}
@@ -33,8 +32,55 @@
 	{/foreach}
 	</tbody>
 </table>
+
+{foreach from=$gatewayConfigKeys key=gwName item=gw}
+<div id="sms-gw-{$gwName}" class="sms-gateway-section" style="display:none">
+	<h4>{$gw.label} {tr}Settings{/tr}</h4>
+	<table class="table table-striped">
+		<thead>
+			<tr><th width="35%">{tr}Setting{/tr}</th><th>{tr}Value{/tr}</th></tr>
+		</thead>
+		<tbody>
+		{foreach from=$gw.keys key=key item=meta}
+			<tr>
+				<td><label for="{$key}">{$meta.label}</label></td>
+				<td>
+				{if $meta.type == 'password'}
+					<input type="password" name="{$key}" id="{$key}" class="form-control" value="{$currentConfig[$key]|escape}" autocomplete="new-password"/>
+				{elseif $meta.type == 'select'}
+					<select name="{$key}" id="{$key}" class="form-control">
+					{foreach from=$meta.options key=val item=label}
+						<option value="{$val}"{if $currentConfig[$key] == $val} selected{/if}>{$label}</option>
+					{/foreach}
+					</select>
+				{else}
+					<input type="text" name="{$key}" id="{$key}" class="form-control" value="{$currentConfig[$key]|escape}"/>
+				{/if}
+				</td>
+			</tr>
+		{/foreach}
+		</tbody>
+	</table>
+</div>
+{/foreach}
+
 <button type="submit" name="save_config" value="1" class="btn btn-primary">{tr}Save Configuration{/tr}</button>
 {/form}
+
+<script>
+(function() {
+	function showGateway(name) {
+		document.querySelectorAll('.sms-gateway-section').forEach(function(el) {
+			el.style.display = (el.id === 'sms-gw-' + name) ? '' : 'none';
+		});
+	}
+	var sel = document.getElementById('sms_default_gateway');
+	if (sel) {
+		showGateway(sel.value);
+		sel.addEventListener('change', function() { showGateway(this.value); });
+	}
+})();
+</script>
 
 {/legend}
 

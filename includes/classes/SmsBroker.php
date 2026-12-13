@@ -2,31 +2,60 @@
 require_once( SMS_PKG_CLASS_PATH.'SmsGatewayInterface.php' );
 
 class SmsBroker {
-	// Built-in gateways: name => class name (file resolved from gateways/ subdir).
-	// External gateways added via registerGateway() use ['class'=>..., 'file'=>...].
-	private static $mRegistry = array(
-		'anveo'  => 'AnveoSmsGateway',
-		'twilio' => 'TwilioSmsGateway',
-	);
+	// Built lazily by buildRegistry(). Built-in entries: name => class string.
+	// Externally registered entries: name => ['class' => ..., 'file' => ...].
+	private static $mRegistry        = array();
+	private static $mRegistryBuilt   = FALSE;
+	private static $mPendingExternal = array();
 
 	private static $mInstances = array();
 
 	private function __construct() {}
 
+	// Scan gateways/ directory and process any pre-registered external gateways.
+	// Idempotent — safe to call multiple times.
+	private static function buildRegistry(): void {
+		if( self::$mRegistryBuilt ) return;
+		self::$mRegistryBuilt = TRUE;
+
+		foreach( glob( SMS_PKG_CLASS_PATH.'gateways/*SmsGateway.php' ) as $file ) {
+			require_once( $file );
+			$class = basename( $file, '.php' );
+			if( class_exists( $class ) && is_a( $class, 'SmsGatewayInterface', TRUE ) ) {
+				$name = $class::getGatewayName();
+				if( $name !== '' ) {
+					self::$mRegistry[$name] = $class;
+				}
+			}
+		}
+
+		foreach( self::$mPendingExternal as $entry ) {
+			require_once( $entry['file'] );
+			self::$mRegistry[$entry['name']] = array( 'class' => $entry['class'], 'file' => $entry['file'] );
+		}
+	}
+
 	// Register a gateway from outside this package.
+	// If called before registry is built, the entry is queued and processed during buildRegistry().
 	// $pFile must be the full filesystem path to the class file.
 	public static function registerGateway( string $pName, string $pClass, string $pFile ): void {
-		self::$mRegistry[$pName] = array( 'class' => $pClass, 'file' => $pFile );
+		if( self::$mRegistryBuilt ) {
+			require_once( $pFile );
+			self::$mRegistry[$pName] = array( 'class' => $pClass, 'file' => $pFile );
+		} else {
+			self::$mPendingExternal[] = array( 'name' => $pName, 'class' => $pClass, 'file' => $pFile );
+		}
 	}
 
 	// Load a gateway class file and return the class name, or null if unknown.
 	private static function loadGatewayClass( string $pGatewayName ): ?string {
+		self::buildRegistry();
 		if( !isset( self::$mRegistry[$pGatewayName] ) ) {
 			return NULL;
 		}
 		$entry = self::$mRegistry[$pGatewayName];
 		if( is_string( $entry ) ) {
-			require_once( SMS_PKG_CLASS_PATH.'gateways/'.$entry.'.php' );
+			// Built-in: class already required by buildRegistry()
 			return $entry;
 		}
 		require_once( $entry['file'] );
@@ -49,10 +78,10 @@ class SmsBroker {
 		return self::$mInstances[$pGatewayName];
 	}
 
-	// Returns all config key definitions: broker-level keys merged with every registered gateway's keys.
-	// The admin page calls this to build its form — no config keys are defined anywhere else.
-	public static function getAllConfigKeys(): array {
-		// Build gateway label map for the default_gateway select
+	// Broker-level config keys only (not gateway keys).
+	// Used by getBrokerConfigKeys() and getAllConfigKeys().
+	private static function brokerKeys(): array {
+		self::buildRegistry();
 		$gatewayOptions = array();
 		foreach( array_keys( self::$mRegistry ) as $name ) {
 			$class = self::loadGatewayClass( $name );
@@ -60,8 +89,7 @@ class SmsBroker {
 				$gatewayOptions[$name] = $class::getGatewayLabel();
 			}
 		}
-
-		$keys = array(
+		return array(
 			'sms_enabled' => array(
 				'label'   => 'Enable SMS Notifications',
 				'type'    => 'select',
@@ -78,19 +106,47 @@ class SmsBroker {
 				'options' => array( '' => 'No — suppress and log only', '1' => 'Yes — send to real numbers' ),
 			),
 		);
+	}
 
+	// Returns broker-level config key definitions only.
+	public static function getBrokerConfigKeys(): array {
+		return self::brokerKeys();
+	}
+
+	// Returns per-gateway config key definitions grouped by gateway.
+	// [ name => ['label' => '...', 'keys' => [...]] ]
+	public static function getGatewayConfigKeys(): array {
+		self::buildRegistry();
+		$result = array();
+		foreach( array_keys( self::$mRegistry ) as $name ) {
+			$class = self::loadGatewayClass( $name );
+			if( $class ) {
+				$result[$name] = array(
+					'label' => $class::getGatewayLabel(),
+					'keys'  => $class::getConfigKeys(),
+				);
+			}
+		}
+		return $result;
+	}
+
+	// Returns all config key definitions: broker-level keys merged with every registered gateway's keys.
+	// The admin save loop calls this to know which keys to persist.
+	public static function getAllConfigKeys(): array {
+		$keys = self::brokerKeys();
+		self::buildRegistry();
 		foreach( array_keys( self::$mRegistry ) as $name ) {
 			$class = self::loadGatewayClass( $name );
 			if( $class ) {
 				$keys = array_merge( $keys, $class::getConfigKeys() );
 			}
 		}
-
 		return $keys;
 	}
 
 	// Returns a list of registered gateway names => labels for UI selectors.
 	public static function getGatewayOptions(): array {
+		self::buildRegistry();
 		$options = array();
 		foreach( array_keys( self::$mRegistry ) as $name ) {
 			$class = self::loadGatewayClass( $name );

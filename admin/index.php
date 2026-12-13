@@ -42,9 +42,10 @@ foreach( array_keys( $configKeys ) as $key ) {
 	$currentConfig[$key] = $gBitSystem->getConfig( $key, '' );
 }
 
-$gBitSmarty->assign( 'configKeys', $configKeys );
-$gBitSmarty->assign( 'currentConfig', $currentConfig );
-$gBitSmarty->assign( 'gatewayOptions', SmsBroker::getGatewayOptions() );
+$gBitSmarty->assign( 'brokerKeys',       SmsBroker::getBrokerConfigKeys() );
+$gBitSmarty->assign( 'gatewayConfigKeys', SmsBroker::getGatewayConfigKeys() );
+$gBitSmarty->assign( 'currentConfig',    $currentConfig );
+$gBitSmarty->assign( 'gatewayOptions',   SmsBroker::getGatewayOptions() );
 $gBitSmarty->assignByRef( 'feedback', $feedback );
 
 $gBitSystem->display( 'bitpackage:sms/admin_sms_config.tpl', 'SMS Gateway Configuration' );

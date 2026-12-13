@@ -4,8 +4,13 @@ require_once( SMS_PKG_CLASS_PATH.'SmsGatewayInterface.php' );
 // Anveo HTTP SMS Gateway — https://www.anveo.com/api/v1.asp
 // Response: caret-delimited string — result=success^error=^parts=N^fee=Z^smsid=XXX
 class AnveoSmsGateway implements SmsGatewayInterface {
-	const LIVE_URL    = 'https://www.anveo.com/api/v1.asp';
+	const GATEWAY_NAME = 'anveo';
+	const LIVE_URL     = 'https://www.anveo.com/api/v1.asp';
 	const SANDBOX_URL = 'https://www.anveo.com/api/v1.asp'; // sandbox.anveo.com appears down; using live
+
+	public static function getGatewayName(): string {
+		return self::GATEWAY_NAME;
+	}
 
 	public static function getGatewayLabel(): string {
 		return 'Anveo (voice.anveo.com)';
