@@ -55,3 +55,26 @@ page and the `disclosure_text` stored with the consent both come from
 title. A new opt-in gets one confirmation text; a repeat opt-in for the same
 number records nothing new. An invalid number records no consent and sets
 `$order->mErrors['sms']`. Opting in is never required to place the order.
+
+## Order texts
+
+With `sms_enabled` on, `bit_setup_inc.php` also registers
+`commerce_order_status_form_tpl` (`commerce_order_status_sms.tpl`, the
+"SMS Customer" box on the admin order status form) and
+`commerce_order_status_function` (`sms_commerce_order_status` →
+`SmsOrderTexts::handleStatus()`).
+
+- Ticked box: sends the edited message (default asks the customer to check
+  their email) to the SMS To number. The box shows whether that number has
+  opted in; a number that has not is refused and the reason shows as a
+  warning. No automatic text is added on top.
+- Automatic: when the status changes to a name listed in
+  `sms_status_text_names` (comma separated, matched by name so ids can differ
+  per site, e.g. `Shipped`), the opted-in number for the order (else for the
+  customer) gets "Your order #N is now Shipped. <order url>". Customers who
+  did not opt in are skipped quietly. Fires on every `updateStatus()` caller,
+  including ShipStation.
+- Each text sent or held back adds an order history row
+  "📳 +1NNN: Brand: text", with "[held back: site is not live]" when
+  suppressed. `SmsConsent::getActivePhone()` picks the number.
+

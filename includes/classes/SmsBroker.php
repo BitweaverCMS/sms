@@ -123,6 +123,10 @@ class SmsBroker {
 				'label' => 'Privacy Policy URL (linked from the opt-in)',
 				'type'  => 'text',
 			),
+			'sms_status_text_names' => array(
+				'label' => 'Text Customers Automatically When Order Status Changes To (status names, comma separated, e.g. Shipped)',
+				'type'  => 'text',
+			),
 			'sms_help_text' => array(
 				'label' => 'HELP Reply Text',
 				'type'  => 'text',

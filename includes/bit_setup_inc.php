@@ -21,6 +21,10 @@ if( $gBitSystem->isPackageActive( 'sms' ) ) {
 
 	require_once( SMS_PKG_PATH.'includes/sms_lib.php' );
 	$smsServiceHash = array();
+	if( $gBitSystem->getConfig( 'sms_enabled' ) ) {
+		$smsServiceHash['commerce_order_status_form_tpl'] = 'bitpackage:sms/commerce_order_status_sms.tpl';
+		$smsServiceHash['commerce_order_status_function'] = 'sms_commerce_order_status';
+	}
 	if( $gBitSystem->getConfig( 'sms_enabled' ) && $gBitSystem->getConfig( 'sms_opt_in_enabled' ) ) {
 		require_once( SMS_PKG_CLASS_PATH.'SmsOptIn.php' );
 		$smsServiceHash['commerce_checkout_confirmation_tpl'] = 'bitpackage:sms/commerce_checkout_opt_in.tpl';

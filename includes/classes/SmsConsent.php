@@ -94,6 +94,37 @@ class SmsConsent {
 		) ?: array();
 	}
 
+	// The newest number with an active opt-in for this order, else for this customer. NULL when none.
+	public static function getActivePhone( ?int $pOrdersId, ?int $pUserId, string $pPurpose = self::PURPOSE_ORDER_UPDATES ): ?string {
+		global $gBitDb;
+		foreach( array( 'orders_id' => $pOrdersId, 'user_id' => $pUserId ) as $col => $id ) {
+			if( $id ) {
+				$phone = $gBitDb->getOne(
+					"SELECT `phone_e164` FROM `".BIT_DB_PREFIX."sms_consent`
+					WHERE `$col` = ? AND `purpose` = ? AND `revoked_at` IS NULL
+					ORDER BY `consented_at` DESC",
+					array( $id, $pPurpose )
+				);
+				if( $phone ) {
+					return $phone;
+				}
+			}
+		}
+		return NULL;
+	}
+
+	// The active opt-in row for a number and purpose, or NULL.
+	public static function getActive( string $pPhoneE164, string $pPurpose ): ?array {
+		global $gBitDb;
+		$row = $gBitDb->getRow(
+			"SELECT * FROM `".BIT_DB_PREFIX."sms_consent`
+			WHERE `phone_e164` = ? AND `purpose` = ? AND `revoked_at` IS NULL
+			ORDER BY `consented_at` DESC",
+			array( $pPhoneE164, $pPurpose )
+		);
+		return $row ?: NULL;
+	}
+
 	private static function getActiveConsentId( string $pPhoneE164, string $pPurpose ): ?int {
 		global $gBitDb;
 		$id = $gBitDb->getOne(
