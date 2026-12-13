@@ -40,3 +40,18 @@ message id from `getLastMessageId()`; bodies are never stored. With
 Tables come from `admin/schema_inc.php` on install. An existing site database
 needs the same DDL applied by hand before the package is activated; until the
 tables exist every send fails at the log insert.
+
+## Checkout opt-in
+
+With `sms_enabled` and `sms_opt_in_enabled` on, `bit_setup_inc.php` registers
+the `sms` Liberty service on commerce's order hooks:
+`commerce_checkout_confirmation_tpl` renders `commerce_checkout_opt_in.tpl`
+(unticked checkbox, mobile number prefilled from the billing phone, links to
+`sms_terms_url` / `sms_privacy_url`), and `commerce_checkout_process_function`
+(`sms_commerce_checkout_process` in `includes/sms_lib.php`) calls
+`SmsOptIn::recordCheckoutOptIn()` once the order exists. The wording on the
+page and the `disclosure_text` stored with the consent both come from
+`SmsOptIn::getDisclosure()`; the brand is `sms_brand_name`, else the site
+title. A new opt-in gets one confirmation text; a repeat opt-in for the same
+number records nothing new. An invalid number records no consent and sets
+`$order->mErrors['sms']`. Opting in is never required to place the order.

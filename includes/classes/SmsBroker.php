@@ -283,7 +283,7 @@ class SmsBroker {
 	// $pPhoneOverride — raw phone entered by an admin; the order's country is the region hint.
 	public static function notify( $pOrder, string $pMessage, ?string $pGatewayName = NULL, ?string $pPhoneOverride = NULL ): bool {
 		if( $pPhoneOverride !== NULL ) {
-			$phoneInfo = array( 'number' => $pPhoneOverride, 'iso2' => self::getOrderIso2( $pOrder ) );
+			$phoneInfo = array( 'number' => $pPhoneOverride, 'iso2' => self::getOrderRegion( $pOrder ) );
 		} elseif( !( $phoneInfo = self::resolvePhone( $pOrder ) ) ) {
 			$pOrder->mErrors['sms'] = 'No phone number on billing or delivery address.';
 			return FALSE;
@@ -339,7 +339,7 @@ class SmsBroker {
 		return $ret;
 	}
 
-	private static function getOrderIso2( $pOrder ): string {
+	public static function getOrderRegion( $pOrder ): string {
 		if( !empty( $pOrder->billing['countries_iso_code_2'] ) ) {
 			return strtoupper( $pOrder->billing['countries_iso_code_2'] );
 		}

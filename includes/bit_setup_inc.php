@@ -1,5 +1,5 @@
 <?php
-global $gBitSystem;
+global $gBitSystem, $gLibertySystem;
 
 $registerHash = array(
 	'package_name' => 'sms',
@@ -18,5 +18,18 @@ if( $gBitSystem->isPackageActive( 'sms' ) ) {
 			}
 		}
 	});
+
+	require_once( SMS_PKG_PATH.'includes/sms_lib.php' );
+	$smsServiceHash = array();
+	if( $gBitSystem->getConfig( 'sms_enabled' ) && $gBitSystem->getConfig( 'sms_opt_in_enabled' ) ) {
+		require_once( SMS_PKG_CLASS_PATH.'SmsOptIn.php' );
+		$smsServiceHash['commerce_checkout_confirmation_tpl'] = 'bitpackage:sms/commerce_checkout_opt_in.tpl';
+		$smsServiceHash['commerce_checkout_process_function'] = 'sms_commerce_checkout_process';
+		global $gBitSmarty;
+		$gBitSmarty->assign( 'smsOptIn', SmsOptIn::getTemplateHash() );
+	}
+	if( $smsServiceHash ) {
+		$gLibertySystem->registerService( 'sms', SMS_PKG_NAME, $smsServiceHash, array( 'description' => 'Text message opt-in and order texts' ) );
+	}
 }
 ?>
