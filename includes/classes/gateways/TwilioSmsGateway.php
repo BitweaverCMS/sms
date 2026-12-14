@@ -1,7 +1,8 @@
 <?php
 require_once( SMS_PKG_CLASS_PATH.'SmsGatewayInterface.php' );
+require_once( SMS_PKG_CLASS_PATH.'SmsInboundGatewayInterface.php' );
 
-class TwilioSmsGateway implements SmsGatewayInterface {
+class TwilioSmsGateway implements SmsGatewayInterface, SmsInboundGatewayInterface {
 	const GATEWAY_NAME = 'twilio';
 
 	public static function getGatewayName(): string {
@@ -90,6 +91,36 @@ class TwilioSmsGateway implements SmsGatewayInterface {
 
 	public function getLastMessageId(): ?string {
 		return $this->mLastMessageId;
+	}
+
+	// X-Twilio-Signature: base64 HMAC-SHA1, keyed with the auth token, of the full URL followed by
+	// each posted field name and value, sorted by name.
+	public function validateInbound( string $pUrl, array $pPost, array $pHeaders ): bool {
+		$signature = (string)( $pHeaders['x-twilio-signature'] ?? '' );
+		if( $signature === '' || empty( $this->mAuthToken ) ) {
+			return FALSE;
+		}
+		ksort( $pPost, SORT_STRING );
+		$data = $pUrl;
+		foreach( $pPost as $key => $value ) {
+			$data .= $key.( is_array( $value ) ? implode( '', $value ) : $value );
+		}
+		return hash_equals( base64_encode( hash_hmac( 'sha1', $data, $this->mAuthToken, TRUE ) ), $signature );
+	}
+
+	public function parseInbound( array $pPost ): ?array {
+		if( empty( $pPost['From'] ) || !isset( $pPost['Body'] ) ) {
+			return NULL;
+		}
+		return array( 'from' => (string)$pPost['From'], 'body' => (string)$pPost['Body'], 'message_id' => $pPost['MessageSid'] ?? NULL );
+	}
+
+	public function inboundResponse( ?string $pReplyText ): array {
+		$xml = '<?xml version="1.0" encoding="UTF-8"?><Response>';
+		if( $pReplyText !== NULL && $pReplyText !== '' ) {
+			$xml .= '<Message>'.htmlspecialchars( $pReplyText, ENT_XML1 ).'</Message>';
+		}
+		return array( 'content_type' => 'text/xml', 'body' => $xml.'</Response>' );
 	}
 }
 ?>

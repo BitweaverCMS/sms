@@ -360,6 +360,11 @@ class SmsBroker {
 		return array( 'success' => $pSuccess, 'status' => $pStatus, 'error' => $pError, 'e164' => $pE164 );
 	}
 
+	// Logs an inbound text (status in_stop, in_start, in_help, in_other). The body is not stored.
+	public static function logInbound( array $pHash ): void {
+		self::logAttempt( $pHash + array( 'purpose' => 'inbound' ) );
+	}
+
 	private static function logAttempt( array $pHash ): void {
 		global $gBitDb;
 		$gBitDb->query(

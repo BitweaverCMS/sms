@@ -1,4 +1,5 @@
 {legend legend="SMS Gateway Configuration"}
+<p><a class="btn btn-default" href="{$smarty.const.SMS_PKG_URL}admin/consent.php">{booticon iname="fa-list"} {tr}Text Message Opt-Ins And Send Log{/tr}</a></p>
 
 {if $feedback.success}
 <div class="alert alert-success">{$feedback.success}</div>

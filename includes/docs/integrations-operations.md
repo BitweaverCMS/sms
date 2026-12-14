@@ -78,3 +78,39 @@ With `sms_enabled` on, `bit_setup_inc.php` also registers
   "📳 +1NNN: Brand: text", with "[held back: site is not live]" when
   suppressed. `SmsConsent::getActivePhone()` picks the number.
 
+## Replies (STOP, START, HELP)
+
+`inbound.php?gateway=<name>` is the provider's incoming-message webhook (HTTP
+POST, no login). Only gateways implementing `SmsInboundGatewayInterface`
+answer (Twilio today); others get 404. The provider signature is checked
+first (Twilio: `X-Twilio-Signature`, HMAC-SHA1 with `sms_twilio_auth_token`
+over the full URL plus sorted posted fields; the https form of the URL is
+also tried because a proxy may pass the request on as http). A failed check
+returns 403, records nothing, and writes the URL to the PHP error log.
+
+`SmsInbound::handle()`:
+- STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPTOUT, REVOKE: revoke every
+  opt-in for the number (`revoked_source` keyword). No reply; the provider's
+  opt-out reply stands.
+- START, UNSTOP, YES, OPTIN: restore order updates only for a number that
+  opted in before (keeps its user id). No reply.
+- HELP, INFO: reply `sms_help_text` (brand prefixed) when set, else no reply
+  so the provider's HELP reply stands.
+- Each inbound text logs `in_stop`, `in_start`, `in_help` or `in_other`
+  (purpose `inbound`, provider message id, a short note; no body).
+
+The admin page `admin/consent.php` shows the webhook URL to paste into the
+provider.
+
+## Customer and admin pages
+
+- `my.php` (Text Message Settings, login required): the customer's opted-in
+  numbers with Stop Texts To This Number (revokes every purpose for that
+  number, `revoked_source` account) and the numbers already stopped. Linked
+  from the commerce account page through `commerce_account_tpl`.
+- `admin/consent.php` (`p_sms_admin`, linked from the settings page):
+  opt-ins and the send log, filtered by phone, order or customer user id,
+  with Stop Texts per number (`revoked_source` admin).
+- The checkout and admin phone prefill use `SmsBroker::resolvePhone()`:
+  billing, delivery, then the customer's saved addresses, default first.
+

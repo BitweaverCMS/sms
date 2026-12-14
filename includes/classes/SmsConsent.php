@@ -125,6 +125,25 @@ class SmsConsent {
 		return $row ?: NULL;
 	}
 
+	// Recent opt-ins, newest first. $pFilter keys: phone_e164, user_id, orders_id, max_records (default 50).
+	public static function getList( array $pFilter = array() ): array {
+		global $gBitDb;
+		$where = array();
+		$bindVars = array();
+		foreach( array( 'phone_e164', 'user_id', 'orders_id' ) as $col ) {
+			if( !empty( $pFilter[$col] ) ) {
+				$where[] = "`$col` = ?";
+				$bindVars[] = $pFilter[$col];
+			}
+		}
+		$rs = $gBitDb->query( "SELECT * FROM `".BIT_DB_PREFIX."sms_consent`".( $where ? ' WHERE '.implode( ' AND ', $where ) : '' )." ORDER BY `consented_at` DESC, `consent_id` DESC", $bindVars, (int)BitBase::getParameter( $pFilter, 'max_records', 50 ) );
+		$ret = array();
+		while( $rs && ( $row = $rs->fetchRow() ) ) {
+			$ret[] = $row;
+		}
+		return $ret;
+	}
+
 	private static function getActiveConsentId( string $pPhoneE164, string $pPurpose ): ?int {
 		global $gBitDb;
 		$id = $gBitDb->getOne(
