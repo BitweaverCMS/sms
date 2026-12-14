@@ -183,20 +183,23 @@ class SmsBroker {
 		return $options;
 	}
 
-	// Returns ['number' => raw string, 'iso2' => 'US'] — billing first, delivery as fallback.
+	// Returns ['number' => raw string, 'iso2' => 'US']: billing phone, else delivery phone, else a phone from
+	// the customer's saved addresses (default address first), when commerce's CommerceCustomer is loaded.
 	public static function resolvePhone( $pOrder ): ?array {
-		if( !empty( $pOrder->billing['telephone'] ) ) {
-			return array(
-				'number' => $pOrder->billing['telephone'],
-				'iso2'   => !empty( $pOrder->billing['countries_iso_code_2'] ) ? strtoupper( $pOrder->billing['countries_iso_code_2'] ) : 'US',
-			);
+		$candidates = array( $pOrder->billing ?? NULL, $pOrder->delivery ?? NULL ); // delivery can be FALSE
+		$customerId = $pOrder->customer['customers_id'] ?? ( $pOrder->customer['user_id'] ?? NULL );
+		if( $customerId && class_exists( 'CommerceCustomer' ) && ( $addresses = CommerceCustomer::getAddressesFromId( $customerId ) ) ) {
+			$isDefault = function( $a ) { return in_array( $a['entry_primary'] ?? NULL, array( TRUE, 't', 1, '1' ), TRUE ); }; // Postgres returns 't'/'f'
+			usort( $addresses, function( $a, $b ) use ( $isDefault ) { return (int)$isDefault( $b ) <=> (int)$isDefault( $a ); } );
+			$candidates = array_merge( $candidates, $addresses );
 		}
-		// delivery can be boolean false when no shipping address exists
-		if( !empty( $pOrder->delivery ) && !empty( $pOrder->delivery['telephone'] ) ) {
-			return array(
-				'number' => $pOrder->delivery['telephone'],
-				'iso2'   => !empty( $pOrder->delivery['countries_iso_code_2'] ) ? strtoupper( $pOrder->delivery['countries_iso_code_2'] ) : 'US',
-			);
+		foreach( $candidates as $address ) {
+			if( is_array( $address ) && trim( (string)( $address['telephone'] ?? '' ) ) !== '' ) {
+				return array(
+					'number' => trim( $address['telephone'] ),
+					'iso2'   => !empty( $address['countries_iso_code_2'] ) ? strtoupper( $address['countries_iso_code_2'] ) : 'US',
+				);
+			}
 		}
 		return NULL;
 	}
