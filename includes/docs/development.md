@@ -24,6 +24,15 @@
   paths.
 - Treat request parameters as untrusted even when a controller is admin-only.
 
+## Adding a gateway
+
+Add `includes/classes/gateways/<Name>SmsGateway.php` implementing
+`SmsGatewayInterface` plus the static `getGatewayLabel()` and
+`getConfigKeys()` described in that interface; the broker discovers it and
+the settings page lists its keys. Implement `SmsInboundGatewayInterface` too
+if the provider can post incoming texts, so STOP/START/HELP replies work.
+Never put a credential in source or docs.
+
 ## Schema changes
 
 Update both installation and upgrade paths. Define portable schema through the

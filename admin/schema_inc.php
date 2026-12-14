@@ -28,7 +28,7 @@ $tables = array(
 		revoked_source C(32)
 	",
 	// One row per send attempt. Message bodies are never stored.
-	// status: sent, failed, suppressed (not live), no_consent, invalid_phone, disabled, no_gateway.
+	// status: sent, failed, suppressed (not live), no_consent, invalid_phone, disabled, no_gateway; incoming texts (purpose inbound): in_stop, in_start, in_help, in_other.
 	'sms_message_log' => "
 		message_id I4 PRIMARY,
 		phone_e164 C(20),
