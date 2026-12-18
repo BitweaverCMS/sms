@@ -1,5 +1,6 @@
 {* sms: optional text-message opt-in on the checkout confirmation page (commerce_checkout_confirmation_tpl) *}
-{if $smsOptIn}
+{if $smsOptIn}{sms_opt_in_offered order=$order assign=smsOffered}{/if}
+{if $smsOptIn && $smsOffered}
 {sms_order_phone order=$order assign=smsPhone}
 {fieldset legend="Text Message Updates" class="width100p sms-opt-in"}
 	<div class="checkbox">

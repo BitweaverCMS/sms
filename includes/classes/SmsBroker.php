@@ -115,6 +115,10 @@ class SmsBroker {
 				'type'    => 'select',
 				'options' => array( '' => 'No', '1' => 'Yes' ),
 			),
+			'sms_opt_in_countries' => array(
+				'label' => 'Offer The Opt-In Only For These Countries (country codes, comma separated; empty means US,CA; ALL means every country)',
+				'type'  => 'text',
+			),
 			'sms_terms_url' => array(
 				'label' => 'Terms Page URL (linked from the opt-in)',
 				'type'  => 'text',
@@ -344,6 +348,17 @@ class SmsBroker {
 			$ret[] = $row;
 		}
 		return $ret;
+	}
+
+	// Country of an E.164 number (e.g. US, CA, AU), or NULL when unknown.
+	public static function getPhoneRegion( string $pE164 ): ?string {
+		try {
+			$util = \libphonenumber\PhoneNumberUtil::getInstance();
+			$region = $util->getRegionCodeForNumber( $util->parse( $pE164, 'US' ) );
+			return $region ? strtoupper( $region ) : NULL;
+		} catch( \libphonenumber\NumberParseException $e ) {
+			return NULL;
+		}
 	}
 
 	public static function getOrderRegion( $pOrder ): string {

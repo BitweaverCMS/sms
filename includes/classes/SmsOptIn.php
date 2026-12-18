@@ -15,6 +15,28 @@ class SmsOptIn {
 		return $gBitSystem->isPackageActive( 'sms' ) && $gBitSystem->getConfig( 'sms_enabled' ) && $gBitSystem->getConfig( 'sms_opt_in_enabled' );
 	}
 
+	// Countries where the opt-in is offered, upper-case ISO codes; NULL means every country.
+	// Default US,CA: carrier registration for order texts (10DLC, toll-free) covers those two.
+	public static function getOfferCountries(): ?array {
+		global $gBitSystem;
+		$list = strtoupper( trim( (string)$gBitSystem->getConfig( 'sms_opt_in_countries', '' ) ) );
+		if( $list === 'ALL' ) {
+			return NULL;
+		}
+		$countries = array_values( array_filter( array_map( 'trim', explode( ',', $list !== '' ? $list : 'US,CA' ) ) ) );
+		return $countries ?: NULL;
+	}
+
+	public static function isCountryOffered( ?string $pIso2 ): bool {
+		$countries = self::getOfferCountries();
+		return $countries === NULL || ( $pIso2 && in_array( strtoupper( $pIso2 ), $countries ) );
+	}
+
+	// The checkbox shows only when the order's address is in an offered country.
+	public static function isOfferedForOrder( $pOrder ): bool {
+		return self::isOfferEnabled() && is_object( $pOrder ) && self::isCountryOffered( SmsBroker::getOrderRegion( $pOrder ) );
+	}
+
 	public static function getBrandName(): string {
 		global $gBitSystem;
 		$brand = trim( (string)$gBitSystem->getConfig( 'sms_brand_name', '' ) );
@@ -47,7 +69,7 @@ class SmsOptIn {
 	// Sends the confirmation text only for a new opt-in.
 	// Returns consent_id, or NULL when the customer did not opt in or the number is not valid.
 	public static function recordCheckoutOptIn( $pOrder, array $pRequest, ?string $pIpAddress ): ?int {
-		if( !self::isOfferEnabled() || BitBase::getParameter( $pRequest, self::FIELD_CHECKBOX ) !== 'y' ) {
+		if( !self::isOfferedForOrder( $pOrder ) || BitBase::getParameter( $pRequest, self::FIELD_CHECKBOX ) !== 'y' ) {
 			return NULL;
 		}
 
@@ -60,6 +82,12 @@ class SmsOptIn {
 		if( !$e164 ) {
 			error_log( 'SMS opt-in not recorded for order #'.$pOrder->mOrdersId.': phone "'.$rawPhone.'" not valid for region '.$iso2 );
 			$pOrder->mErrors['sms'] = 'The mobile number for text updates was not valid, so text updates are off for this order.';
+			return NULL;
+		}
+		// The address may be in an offered country while the number is not (e.g. a US address with an Australian mobile).
+		if( !self::isCountryOffered( SmsBroker::getPhoneRegion( $e164 ) ) ) {
+			error_log( 'SMS opt-in not recorded for order #'.$pOrder->mOrdersId.': '.$e164.' is outside the offered countries' );
+			$pOrder->mErrors['sms'] = 'Text updates are not available for mobile numbers in that country, so text updates are off for this order.';
 			return NULL;
 		}
 

@@ -53,7 +53,10 @@ the `sms` Liberty service on commerce's order hooks:
 page and the `disclosure_text` stored with the consent both come from
 `SmsOptIn::getDisclosure()`; the brand is `sms_brand_name`, else the site
 title. A new opt-in gets one confirmation text; a repeat opt-in for the same
-number records nothing new. An invalid number records no consent and sets
+number records nothing new. The box shows only when the order's billing
+(else delivery) country is in `sms_opt_in_countries` (empty means US,CA, the
+countries carrier registration covers; `ALL` means every country), and a
+number whose own country is outside that list is not recorded. An invalid number records no consent and sets
 `$order->mErrors['sms']`. Opting in is never required to place the order.
 
 ## Order texts

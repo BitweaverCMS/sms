@@ -39,6 +39,9 @@
 
 - `function.sms_order_phone.php` — `{sms_order_phone order=$order assign=var}`:
   the phone to prefill for an order.
+- `function.sms_opt_in_offered.php` — `{sms_opt_in_offered order=$order assign=var}`:
+  TRUE when the opt-in is offered for the order (offer on, address in an
+  offered country).
 - `function.sms_order_text_form.php` — `{sms_order_text_form order=$gBitOrder}`:
   assigns `$smsOrderText` for the admin box.
 
